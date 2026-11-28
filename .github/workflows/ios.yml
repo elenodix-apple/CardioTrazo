@@ -1,1 +1,24 @@
+name: Compilar iOS
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
 
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - run: xcodebuild -project CardioTrazo.xcodeproj -scheme CardioTrazo -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedData build CODE_SIGNING_ALLOWED=NO build
+      - run: ditto -c -k --keepParent build/Build/Products/Debug-iphonesimulator/CardioTrazo.app CardioTrazo-simulador.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CardioTrazo-simulador
+          path: CardioTrazo-simulador.zip
+          if-no-files-found: error
