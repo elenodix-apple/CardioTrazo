@@ -14,7 +14,7 @@ enum StudyError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalid: return "Selecciona una imagen o un PDF válido de hasta 10 MB."
-        case .endpoint: return "Configura la URL HTTPS del servidor en Acerca de."
+        case .endpoint: return "Vincula el servidor antes de analizar un ECG."
         case .response: return "El servidor devolvió una respuesta inesperada."
         }
     }
@@ -52,7 +52,15 @@ final class StudyModel: ObservableObject {
     @Published private(set) var busy = false
     @Published var message: String?
     @Published var consent = false
-    @Published var accessToken = ""
+    @Published var patient = PatientDraft()
+    @Published private(set) var connection = ServerConnection.stored()
+    @Published private(set) var pendingEntry: PatientEntry?
+    let archive = PatientArchive.shared
+
+    func link(_ connection: ServerConnection) throws {
+        try connection.store()
+        self.connection = connection
+    }
 
     func loadFile(_ url: URL) throws {
         let scoped = url.startAccessingSecurityScopedResource()
@@ -96,6 +104,7 @@ final class StudyModel: ObservableObject {
     }
 
     private func replace(with study: StudyUpload) {
+        if upload != nil { patient = PatientDraft() }
         upload = study
         consent = false
         report = nil
@@ -110,10 +119,17 @@ final class StudyModel: ObservableObject {
     }
 
     func analyze() async {
-        guard !busy, consent, let upload else { return }
-        let raw = UserDefaults.standard.string(forKey: "apiEndpoint") ?? ""
-        guard let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
-              url.scheme == "https", url.host != nil, url.user == nil, url.password == nil else {
+        guard !busy, pendingEntry == nil, consent, let upload else { return }
+        guard let entry = patient.entry else {
+            message = "Completa el nombre, la edad (18 a 130 años) y el motivo de consulta."
+            return
+        }
+        archive.load()
+        guard !archive.unreadable else {
+            message = "No se puede abrir el archivo local para guardar la ficha."
+            return
+        }
+        guard let connection else {
             message = StudyError.endpoint.localizedDescription
             return
         }
@@ -123,17 +139,12 @@ final class StudyModel: ObservableObject {
         isDemo = false
         defer { busy = false }
         do {
-            var request = URLRequest(url: url, timeoutInterval: 135)
+            var request = URLRequest(url: connection.endpoint, timeoutInterval: 135)
             request.httpMethod = "POST"
             request.httpBody = upload.data
             request.setValue(upload.mime, forHTTPHeaderField: "Content-Type")
             request.setValue("yes", forHTTPHeaderField: "X-ECG-Consent")
-            let token = accessToken.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !token.isEmpty else {
-                message = "Introduce el token del servidor en Acerca de."
-                return
-            }
-            request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+            request.setValue("Bearer " + connection.token, forHTTPHeaderField: "Authorization")
             let config = URLSessionConfiguration.ephemeral
             let session = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
             defer { session.finishTasksAndInvalidate() }
@@ -141,12 +152,25 @@ final class StudyModel: ObservableObject {
             guard let http = response as? HTTPURLResponse else { throw StudyError.response }
             let payload = try? JSONDecoder().decode(Envelope.self, from: data)
             if (200..<300).contains(http.statusCode), let reading = payload?.report {
+                pendingEntry = entry
+                savePendingEntry()
                 report = reading
             } else {
                 message = payload?.error ?? StudyError.response.localizedDescription
             }
         } catch {
             message = error.localizedDescription
+        }
+    }
+
+    func savePendingEntry() {
+        guard let entry = pendingEntry else { return }
+        do {
+            try archive.add(entry)
+            pendingEntry = nil
+            message = "Ficha guardada en Archivo."
+        } catch {
+            message = "El informe está listo. Reintenta guardar la ficha local."
         }
     }
 }
@@ -156,7 +180,7 @@ private struct Envelope: Decodable {
     let error: String?
 }
 
-private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+final class NoRedirect: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)

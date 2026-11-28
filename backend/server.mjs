@@ -67,12 +67,20 @@ export function createServer({
         return send(500, { error: 'No se pudo abrir la interfaz.' });
       }
     }
-    if (req.method !== 'POST' || req.url !== '/api/analizar') return send(404, { error: 'Ruta inexistente.' });
+    const checksStatus = req.method === 'GET' && req.url === '/api/estado';
+    if (!checksStatus && (req.method !== 'POST' || req.url !== '/api/analizar')) {
+      return send(404, { error: 'Ruta inexistente.' });
+    }
     const expectedOrigin = 'http://' + req.headers.host;
     const provided = Buffer.from(req.headers.authorization ?? '');
     const expected = Buffer.from('Bearer ' + (appToken ?? ''));
+    const tokenMatches = Boolean(appToken) && provided.length === expected.length && timingSafeEqual(provided, expected);
+    if (checksStatus) {
+      if (!tokenMatches) return send(403, { ready: false });
+      return send(apiKey ? 200 : 503, { ready: Boolean(apiKey) });
+    }
     const authorized = appToken
-      ? provided.length === expected.length && timingSafeEqual(provided, expected)
+      ? tokenMatches
       : req.headers.origin === expectedOrigin;
     if (!authorized || req.headers['x-ecg-consent'] !== 'yes') {
       return send(403, { error: 'Verifica la autorización y confirma el envío.' });
