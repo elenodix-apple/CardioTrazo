@@ -1,0 +1,28 @@
+name: CardioTrazo
+options:
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+targets:
+  CardioTrazo:
+    type: application
+    platform: iOS
+    sources: [CardioTrazo]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.drelenes.cardiotrazo
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_CFBundleDisplayName: CardioTrazo
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_NSCameraUsageDescription: Fotografía un electrocardiograma para preparar su revisión.
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: 1
+schemes:
+  CardioTrazo:
+    build:
+      targets:
+        CardioTrazo: all

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CardioTrazo · Revisión de ECG</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header><div class="shell bar"><a class="brand" href="/">Cardio<span>Trazo</span></a><nav aria-label="Secciones"><a href="#estudio">Estudio</a><a href="#compendio">Compendio</a></nav></div></header>
+  <main class="shell">
+    <section class="hero"><div><p class="eyebrow">Electrocardiografía · Adultos</p><h1>Revisión de<br>electrocardiogramas</h1><p class="lede">Carga un trazado y obtén una lectura descriptiva para discutir con un profesional de salud.</p></div><div id="trace" aria-hidden="true"></div></section>
+    <aside class="notice"><strong>Prototipo educativo sin validación clínica.</strong> Si tienes dolor de pecho, falta de aire intensa o un desmayo reciente, busca atención de urgencia sin esperar el análisis.</aside>
+    <div class="workspace" id="estudio">
+      <section class="card"><h2>Cargar estudio</h2><p class="muted">Usa un trazado nítido con las derivaciones, la cuadrícula y la calibración visibles.</p>
+        <form>
+          <label class="drop" id="drop" for="file"><span class="upload" aria-hidden="true">↑</span><strong>Selecciona o arrastra un archivo</strong><small>JPG, PNG, WebP o PDF · Hasta 10 MB</small><input type="file" id="file" accept=".jpg,.jpeg,.png,.webp,.pdf"></label>
+          <p id="filename" class="muted" hidden></p><img id="preview" alt="Vista previa del archivo seleccionado" hidden>
+          <label class="consent"><input id="consent" type="checkbox"> Confirmo que retiré los datos identificables y autorizo enviar el archivo a OpenAI.</label>
+          <div class="actions"><button id="analyze" disabled>Analizar ECG</button><button id="demo" type="button" class="secondary">Ver ejemplo</button></div>
+          <p id="status" role="status"></p>
+        </form>
+      </section>
+      <section class="card report" aria-labelledby="report-title"><div class="report-head"><h2 id="report-title">Informe de lectura</h2><button class="secondary" id="print" type="button" hidden>Imprimir</button></div>
+        <div id="result"><p class="muted">El informe mostrará la calidad del trazado, los hallazgos visibles y qué conviene verificar manualmente.</p></div>
+      </section>
+    </div>
+    <section class="library" id="compendio"><div><p class="eyebrow">Biblioteca de consulta</p><h2>Compendio de interpretación</h2><p class="muted">Secuencia de lectura para ECG de adultos.</p></div>
+      <label for="search">Buscar tema</label><input id="search" type="search" placeholder="Ej. QT, ritmo o derivaciones">
+      <p id="no-topics" hidden>No se encontraron temas.</p><div id="topics"></div>
+    </section>
+  </main>
+  <footer class="shell">CardioTrazo · Educación y revisión asistida de ECG</footer>
+</body>
+</html>

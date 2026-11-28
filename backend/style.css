@@ -1,0 +1,55 @@
+* { box-sizing: border-box; }
+:root { color-scheme: light; --ink: #142f33; --muted: #496266; --teal: #08776c; --line: #ccdcda; --paper: #f4f8f7; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+[hidden] { display: none !important; }
+header { background: #fff; border-bottom: 1px solid var(--line); }
+.shell { width: min(1120px, calc(100% - 38px)); margin-inline: auto; }
+.bar, nav, .actions, .report-head { display: flex; align-items: center; gap: 18px; }
+.bar, .report-head { justify-content: space-between; }
+.bar { min-height: 66px; }
+a { color: #07665d; }
+nav a, .brand { text-decoration: none; font-weight: 700; }
+.brand { color: var(--ink); font-size: 1.4rem; letter-spacing: -.05em; }
+.brand span { color: var(--teal); }
+.hero { display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; gap: 30px; padding: clamp(28px, 5vw, 64px); margin-top: 30px; border-radius: 24px; background: #103437; color: #fff; overflow: hidden; }
+.eyebrow { margin: 0 0 8px; color: #07665d; text-transform: uppercase; font-size: .76rem; letter-spacing: .13em; font-weight: 800; }
+.hero .eyebrow { color: #91e8d3; }
+h1, h2, p { margin-top: 0; }
+h1 { font-size: clamp(2rem, 5vw, 4rem); line-height: 1.02; letter-spacing: -.065em; margin-bottom: 18px; }
+h2 { line-height: 1.15; margin-bottom: 12px; letter-spacing: -.035em; font-size: 1.6rem; }
+.lede { color: #d0e3e1; max-width: 38ch; margin: 0; }
+#trace { min-width: 0; }
+canvas { display: block; width: 100%; height: auto; border-radius: 14px; }
+.notice { padding: 14px 18px; margin: 20px 0; border: 1px solid #eddaa9; border-radius: 12px; background: #fff7e3; color: #664918; }
+.workspace { display: grid; grid-template-columns: 1fr 1.1fr; gap: 18px; align-items: start; }
+.card, .library { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: clamp(18px, 3vw, 28px); }
+.muted, small { color: var(--muted); }
+.drop { position: relative; display: grid; place-items: center; gap: 5px; padding: 24px 10px; border: 2px dashed #87bfb5; background: #f0fbf8; border-radius: 13px; text-align: center; cursor: pointer; }
+.drop.drag, .drop:focus-within { outline: 3px solid #21877c; outline-offset: 2px; }
+.drop input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.upload { background: #d8f2eb; color: #07665d; font-size: 1.5rem; width: 40px; border-radius: 10px; }
+#filename { overflow-wrap: anywhere; margin: 10px 0; }
+#preview { max-width: 100%; max-height: 230px; object-fit: contain; }
+.consent { margin: 18px 0; display: flex; gap: 8px; align-items: start; font-size: .91rem; }
+.consent input { margin-top: .35em; accent-color: var(--teal); }
+.actions { flex-wrap: wrap; gap: 8px; }
+button { border: 1px solid transparent; border-radius: 9px; padding: 9px 15px; background: #087369; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+.secondary { background: white; color: #07665d; border-color: #9fc0ba; }
+#status { margin: 12px 0 0; color: #76511a; }
+#status:empty { display: none; }
+.report-head { margin-bottom: 10px; }
+.report-head h2 { margin: 0; }
+dl { margin-bottom: 0; }
+dt { font-weight: 750; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); }
+dd { margin: 3px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.library { margin-top: 24px; }
+.library label { display: block; font-weight: 650; }
+input[type=search] { padding: 9px 12px; width: min(100%, 390px); margin: 4px 0 14px; border: 1px solid #89aaa5; border-radius: 8px; font: inherit; }
+details { border-top: 1px solid var(--line); padding: 10px 0; }
+summary { cursor: pointer; font-weight: 730; }
+details p { margin: 8px 0; }
+footer { padding: 20px 0; color: var(--muted); font-size: .85rem; }
+@media (max-width: 730px) { .hero, .workspace { grid-template-columns: 1fr; } #trace { max-width: 420px; } }
+@media print { header, .hero, .notice, .workspace > :first-child, .library, footer, #print { display: none; } .workspace { display: block; } .report { border: 0; } dt { break-after: avoid; } }
