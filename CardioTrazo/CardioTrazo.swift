@@ -37,8 +37,8 @@ struct Home: View {
                             Image(systemName: dark ? "sun.max.fill" : "moon.fill")
                                 .font(.title3.weight(.semibold))
                                 .frame(width: 48, height: 48)
-                                .foregroundStyle(dark ? Color.black : Color.white)
-                                .background(green, in: Circle())
+                                .foregroundStyle(PearlPalette.ink)
+                                .background(PearlPalette.gradient, in: Circle())
                                 .shadow(color: .black.opacity(0.24), radius: 6, y: 2)
                         }
                         .buttonStyle(.plain)
@@ -84,6 +84,7 @@ private struct ECGLine: Shape {
 private enum SectionPage: String, CaseIterable, Identifiable {
     case study = "Estudio", archive = "Pacientes", library = "Compendio", about = "Acerca de"
     var id: Self { self }
+    var title: String { self == .study ? "CardioTrazo" : rawValue }
     var icon: String {
         switch self {
         case .study: return "waveform.path.ecg"
@@ -128,14 +129,14 @@ private struct MainNavigation: View {
                 .navigationTitle("CardioTrazo")
             } detail: {
                 NavigationStack {
-                    page(selection).navigationTitle(selection.rawValue)
+                    page(selection).navigationTitle(selection.title)
                 }
                 .id(selection)
             }
         } else {
             TabView(selection: $selection) {
                 ForEach(SectionPage.allCases) { item in
-                    NavigationStack { page(item).navigationTitle(item.rawValue) }
+                    NavigationStack { page(item).navigationTitle(item.title) }
                         .tabItem { Label(item.rawValue, systemImage: item.icon) }
                         .tag(item)
                 }
@@ -166,7 +167,7 @@ private struct StudyView: View {
         GeometryReader { geometry in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("Revisar un ECG").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                    Text("Lectura de ECG").font(.title.bold()).accessibilityAddTraits(.isHeader)
                     Text("Prototipo educativo para adultos. Si tienes dolor de pecho, falta de aire intensa o un desmayo reciente, busca atención de urgencia sin esperar el análisis.")
                         .font(.footnote)
                         .padding(12)
@@ -177,6 +178,7 @@ private struct StudyView: View {
                         upload
                         report
                     }
+                    ECGLessonCard()
                 }
                 .padding()
                 .padding(.bottom, 54)
@@ -218,7 +220,7 @@ private struct StudyView: View {
             .disabled(model.busy || model.pendingEntry != nil || photo != nil)
             if !model.hasAPIKey {
                 Button(action: configure) { Label("Configurar OpenAI", systemImage: "link") }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(PearlButtonStyle())
             }
             if let study = model.upload {
                 Text(study.name).font(.subheadline.bold())
@@ -230,15 +232,14 @@ private struct StudyView: View {
                         .accessibilityLabel("Foto del electrocardiograma")
                 }
                 patientFields.disabled(model.busy || model.pendingEntry != nil)
-                Toggle("Confirmo que retiré los datos identificables y autorizo el envío a OpenAI.", isOn: $model.consent)
-                    .font(.subheadline)
-                    .disabled(model.busy || model.pendingEntry != nil)
+                Text("Analizar ECG envía la foto o el PDF a OpenAI. Retira los datos identificables del archivo antes de enviarlo.")
+                    .font(.footnote).foregroundStyle(.secondary)
                 Button("Analizar ECG") {
                     focusedField = nil
                     Task { await model.analyze() }
                 }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!model.consent || model.busy || model.pendingEntry != nil || !model.hasAPIKey || photo != nil)
+                    .buttonStyle(PearlButtonStyle())
+                    .disabled(model.busy || model.pendingEntry != nil || !model.hasAPIKey || photo != nil)
             }
             Button("Ver ejemplo") { model.demo() }.buttonStyle(.bordered)
                 .disabled(model.busy || model.pendingEntry != nil)
@@ -294,8 +295,9 @@ private struct StudyView: View {
         .padding(.vertical, 10)
         .fixedSize(horizontal: true, vertical: false)
         .frame(maxWidth: .infinity)
-        .foregroundStyle(green)
-        .background(green.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+        .foregroundStyle(PearlPalette.ink)
+        .background(PearlPalette.gradient, in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.65)).allowsHitTesting(false) }
     }
 
     private var report: some View {
@@ -311,7 +313,13 @@ private struct StudyView: View {
                     Text(row.label).font(.subheadline.bold())
                     Text(row.value).font(.subheadline).textSelection(.enabled)
                 }
-                if !model.isDemo { ShockRoomSupport(reading: report) }
+                if !model.isDemo {
+                    ShockRoomSupport(reading: report)
+                    if let upload = model.upload, let evaluationID = model.evaluationID {
+                        Divider()
+                        ECGDiscussionView(report: report, upload: upload).id(evaluationID)
+                    }
+                }
             } else {
                 ECGLine().stroke(green, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                     .frame(height: 44).accessibilityHidden(true)

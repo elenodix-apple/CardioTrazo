@@ -223,6 +223,12 @@ private struct EvaluationView: View {
                     }
                 }
                 ShockRoomSupport(reading: report)
+                if let document, let mime = entry.mime {
+                    Section {
+                        ECGDiscussionView(report: report, upload: StudyUpload(data: document, mime: mime, name: "ECG"))
+                            .id(entry.id)
+                    }
+                }
             } else {
                 Section("Informe") { Text("Sin informe guardado.") }
             }

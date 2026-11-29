@@ -46,7 +46,7 @@ struct ConnectionView: View {
         Form {
             Section("CardioTrazo") {
                 Label("Creado por Dr. Elenes", systemImage: "waveform.path.ecg")
-                Text("Prototipo educativo · 0.4.0")
+                Text("Prototipo educativo · 0.6.0")
             }
             Section {
                 if model.hasAPIKey {
@@ -66,7 +66,7 @@ struct ConnectionView: View {
             } header: {
                 Text("Conexión con OpenAI")
             } footer: {
-                Text("La clave personal se guarda en el llavero del dispositivo. El estudio se envía directamente a OpenAI al confirmar el análisis. El uso se factura en tu cuenta de la API.")
+                Text("La clave personal se guarda en el llavero del dispositivo. Al tocar Analizar ECG, el estudio se envía directamente a OpenAI. El uso se factura en tu cuenta de la API.")
             }
         }
         .confirmationDialog("¿Eliminar la clave guardada?", isPresented: $confirmingRemoval, titleVisibility: .visible) {

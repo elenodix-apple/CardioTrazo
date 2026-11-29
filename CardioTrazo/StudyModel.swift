@@ -47,10 +47,10 @@ final class StudyModel: ObservableObject {
     static let limit = 10 * 1024 * 1024
     @Published private(set) var upload: StudyUpload?
     @Published private(set) var report: Reading?
+    @Published private(set) var evaluationID: UUID?
     @Published private(set) var isDemo = false
     @Published private(set) var busy = false
     @Published var message: String?
-    @Published var consent = false
     @Published var patient = PatientDraft()
     @Published private(set) var hasAPIKey = OpenAIKey.read() != nil
     @Published private(set) var pendingEntry: PatientEntry?
@@ -112,20 +112,21 @@ final class StudyModel: ObservableObject {
     private func replace(with study: StudyUpload) {
         if upload != nil { patient = PatientDraft() }
         upload = study
-        consent = false
         report = nil
+        evaluationID = nil
         isDemo = false
         message = nil
     }
 
     func demo() {
         report = .example
+        evaluationID = nil
         isDemo = true
         message = nil
     }
 
     func analyze() async {
-        guard !busy, pendingEntry == nil, consent, let upload else { return }
+        guard !busy, pendingEntry == nil, let upload else { return }
         guard let entry = patient.entry else {
             message = "Completa el nombre, la edad (18 a 130 años) y el motivo de consulta."
             return
@@ -143,12 +144,14 @@ final class StudyModel: ObservableObject {
         busy = true
         message = nil
         report = nil
+        evaluationID = nil
         isDemo = false
         defer { busy = false }
         do {
             let reading = try await OpenAIClient.analyze(upload, key: key)
             pendingEntry = entry.evaluated(with: reading, mime: upload.mime)
             savePendingEntry()
+            evaluationID = entry.id
             report = reading
         } catch is URLError {
             message = "No se pudo completar la conexión con OpenAI. Comprueba tu conexión e inténtalo de nuevo."
