@@ -46,7 +46,7 @@ struct ConnectionView: View {
         Form {
             Section("CardioTrazo") {
                 Label("Creado por Dr. Elenes", systemImage: "waveform.path.ecg")
-                Text("Prototipo educativo · 0.3.0")
+                Text("Prototipo educativo · 0.4.0")
             }
             Section {
                 if model.hasAPIKey {

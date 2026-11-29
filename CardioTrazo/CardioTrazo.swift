@@ -82,7 +82,7 @@ private struct ECGLine: Shape {
 }
 
 private enum SectionPage: String, CaseIterable, Identifiable {
-    case study = "Estudio", archive = "Archivo", library = "Compendio", about = "Acerca de"
+    case study = "Estudio", archive = "Pacientes", library = "Compendio", about = "Acerca de"
     var id: Self { self }
     var icon: String {
         switch self {
@@ -97,8 +97,21 @@ private enum SectionPage: String, CaseIterable, Identifiable {
 private struct MainNavigation: View {
     @Environment(\.horizontalSizeClass) private var size
     @State private var selection: SectionPage = .study
+    @State private var camera = false
     @StateObject private var study = StudyModel()
     var body: some View {
+        navigation.fullScreenCover(isPresented: $camera) {
+            ECGCamera { result in
+                camera = false
+                guard let result else { return }
+                do { try study.loadImage(result.get()) }
+                catch { study.message = error.localizedDescription }
+            }
+            .ignoresSafeArea()
+        }
+    }
+
+    @ViewBuilder private var navigation: some View {
         if size == .regular {
             NavigationSplitView {
                 List {
@@ -114,7 +127,10 @@ private struct MainNavigation: View {
                 }
                 .navigationTitle("CardioTrazo")
             } detail: {
-                page(selection).navigationTitle(selection.rawValue)
+                NavigationStack {
+                    page(selection).navigationTitle(selection.rawValue)
+                }
+                .id(selection)
             }
         } else {
             TabView(selection: $selection) {
@@ -129,7 +145,7 @@ private struct MainNavigation: View {
 
     @ViewBuilder private func page(_ page: SectionPage) -> some View {
         switch page {
-        case .study: StudyView(model: study) { selection = .about }
+        case .study: StudyView(model: study, configure: { selection = .about }, openCamera: { camera = true })
         case .archive: ArchiveView(archive: study.archive)
         case .library: LibraryView()
         case .about: ConnectionView(model: study)
@@ -140,9 +156,11 @@ private struct MainNavigation: View {
 private struct StudyView: View {
     @ObservedObject var model: StudyModel
     let configure: () -> Void
+    let openCamera: () -> Void
     @State private var photo: PhotosPickerItem?
     @State private var importer = false
-    @State private var camera = false
+    @FocusState private var focusedField: PatientField?
+    private enum PatientField: Hashable { case name, age, reason }
 
     var body: some View {
         GeometryReader { geometry in
@@ -166,6 +184,7 @@ private struct StudyView: View {
                 .frame(maxWidth: .infinity)
             }
             .background(paper)
+            .scrollDismissesKeyboard(.interactively)
         }
         .fileImporter(isPresented: $importer, allowedContentTypes: [.pdf, .image]) { result in
             do { try model.loadFile(result.get()) }
@@ -183,22 +202,14 @@ private struct StudyView: View {
             }
             if !Task.isCancelled { self.photo = nil }
         }
-        .fullScreenCover(isPresented: $camera) {
-            CameraPicker { image in
-                camera = false
-                if let image {
-                    do { try model.loadImage(image) }
-                    catch { model.message = error.localizedDescription }
-                }
-            }
-            .ignoresSafeArea()
-        }
     }
 
     private var upload: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Cargar estudio").font(.title2.bold())
             Text("Foto o PDF").font(.subheadline).foregroundStyle(.secondary)
+            Text("Incluye las 12 derivaciones, la calibración y el papel completo, sin reflejos.")
+                .font(.footnote).foregroundStyle(.secondary)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 7) { sources }
                 VStack(spacing: 7) { sources }
@@ -222,7 +233,10 @@ private struct StudyView: View {
                 Toggle("Confirmo que retiré los datos identificables y autorizo el envío a OpenAI.", isOn: $model.consent)
                     .font(.subheadline)
                     .disabled(model.busy || model.pendingEntry != nil)
-                Button("Analizar ECG") { Task { await model.analyze() } }
+                Button("Analizar ECG") {
+                    focusedField = nil
+                    Task { await model.analyze() }
+                }
                     .buttonStyle(.borderedProminent)
                     .disabled(!model.consent || model.busy || model.pendingEntry != nil || !model.hasAPIKey || photo != nil)
             }
@@ -244,8 +258,10 @@ private struct StudyView: View {
                 .font(.footnote).foregroundStyle(.secondary)
             TextField("Nombre del paciente", text: $model.patient.name)
                 .textContentType(.name).textInputAutocapitalization(.words).textFieldStyle(.roundedBorder)
+                .focused($focusedField, equals: .name)
             TextField("Edad en años", text: $model.patient.age)
                 .keyboardType(.numberPad).textFieldStyle(.roundedBorder)
+                .focused($focusedField, equals: .age)
             Picker("Sexo", selection: $model.patient.sex) {
                 ForEach(PatientSex.allCases, id: \.self) { value in
                     Text(value.rawValue).tag(value)
@@ -254,12 +270,16 @@ private struct StudyView: View {
             .pickerStyle(.menu)
             TextField("Motivo de consulta", text: $model.patient.reason, axis: .vertical)
                 .lineLimit(2...4).textFieldStyle(.roundedBorder)
+                .focused($focusedField, equals: .reason)
         }
     }
 
     @ViewBuilder private var sources: some View {
         if UIImagePickerController.isSourceTypeAvailable(.camera) {
-            Button { camera = true } label: { source("Cámara", icon: "camera") }
+            Button {
+                focusedField = nil
+                openCamera()
+            } label: { source("Cámara", icon: "camera") }
         }
         PhotosPicker(selection: $photo, matching: .images) { source("Fotos", icon: "photo.on.rectangle") }
         Button { importer = true } label: { source("Archivos", icon: "doc") }
@@ -291,6 +311,7 @@ private struct StudyView: View {
                     Text(row.label).font(.subheadline.bold())
                     Text(row.value).font(.subheadline).textSelection(.enabled)
                 }
+                if !model.isDemo { ShockRoomSupport(reading: report) }
             } else {
                 ECGLine().stroke(green, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                     .frame(height: 44).accessibilityHidden(true)
@@ -308,7 +329,7 @@ private extension View {
     }
 }
 
-private struct PDFPreview: UIViewRepresentable {
+struct PDFPreview: UIViewRepresentable {
     let data: Data
     func makeUIView(context: Context) -> PDFView {
         let view = PDFView()
@@ -330,23 +351,4 @@ private struct PDFPreview: UIViewRepresentable {
     }
 }
 
-private struct CameraPicker: UIViewControllerRepresentable {
-    let finish: (UIImage?) -> Void
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let camera = UIImagePickerController()
-        camera.sourceType = .camera
-        camera.delegate = context.coordinator
-        return camera
-    }
-    func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
-    func makeCoordinator() -> Coordinator { Coordinator(finish: finish) }
-    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let finish: (UIImage?) -> Void
-        init(finish: @escaping (UIImage?) -> Void) { self.finish = finish }
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { finish(nil) }
-        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            finish(info[.originalImage] as? UIImage)
-        }
-    }
-}
 

@@ -19,8 +19,10 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: CardioTrazo
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_NSCameraUsageDescription: Usa la cámara para fotografiar un ECG.
-        MARKETING_VERSION: "0.3.0"
-        CURRENT_PROJECT_VERSION: 3
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        MARKETING_VERSION: "0.4.0"
+        CURRENT_PROJECT_VERSION: 4
 schemes:
   CardioTrazo:
     build:

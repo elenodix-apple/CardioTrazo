@@ -18,8 +18,9 @@ enum StudyError: LocalizedError {
     }
 }
 
-struct Reading: Decodable {
+struct Reading: Codable {
     let calidad, calibracion, frecuencia, ritmo, eje, intervalos, morfologia, repolarizacion, impresion, limitaciones: String
+    var orientacion: ClinicalRouting? = nil
 
     var rows: [(label: String, value: String)] {
         let quality = ["evaluable": "Evaluable", "parcial": "Parcialmente evaluable", "no_evaluable": "No evaluable"]
@@ -93,16 +94,18 @@ final class StudyModel: ObservableObject {
         format.scale = 1
         format.opaque = true
         let pixels = max(width, height) * image.scale
-        let scale = min(1, 3600 / pixels) * image.scale
+        let scale = min(1, 5000 / pixels) * image.scale
         let size = CGSize(width: max(1, width * scale), height: max(1, height * scale))
         let renderer = UIGraphicsImageRenderer(size: size, format: format)
-        let data = renderer.jpegData(withCompressionQuality: 0.92) { context in
+        let rendered = renderer.image { context in
             let rect = CGRect(origin: .zero, size: size)
             UIColor.white.setFill()
             context.fill(rect)
             image.draw(in: rect)
         }
-        guard data.count <= Self.limit else { throw StudyError.invalid }
+        let compressionLevels: [CGFloat] = [0.97, 0.94, 0.88]
+        guard let data = compressionLevels.lazy.compactMap({ rendered.jpegData(compressionQuality: $0) })
+            .first(where: { $0.count <= Self.limit }) else { throw StudyError.invalid }
         replace(with: StudyUpload(data: data, mime: "image/jpeg", name: "Electrocardiograma.jpg"))
     }
 
@@ -144,7 +147,7 @@ final class StudyModel: ObservableObject {
         defer { busy = false }
         do {
             let reading = try await OpenAIClient.analyze(upload, key: key)
-            pendingEntry = entry
+            pendingEntry = entry.evaluated(with: reading, mime: upload.mime)
             savePendingEntry()
             report = reading
         } catch is URLError {
@@ -155,11 +158,11 @@ final class StudyModel: ObservableObject {
     }
 
     func savePendingEntry() {
-        guard let entry = pendingEntry else { return }
+        guard let entry = pendingEntry, let upload else { return }
         do {
-            try archive.add(entry)
+            try archive.add(entry, document: upload.data)
             pendingEntry = nil
-            message = "Ficha guardada en Archivo."
+            message = "Evaluación guardada en Pacientes."
         } catch {
             message = "El informe está listo. Reintenta guardar la ficha local."
         }
