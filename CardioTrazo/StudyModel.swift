@@ -10,12 +10,10 @@ struct StudyUpload {
 }
 
 enum StudyError: LocalizedError {
-    case invalid, endpoint, response
+    case invalid
     var errorDescription: String? {
         switch self {
         case .invalid: return "Selecciona una imagen o un PDF válido de hasta 10 MB."
-        case .endpoint: return "Vincula el servidor antes de analizar un ECG."
-        case .response: return "El servidor devolvió una respuesta inesperada."
         }
     }
 }
@@ -53,13 +51,18 @@ final class StudyModel: ObservableObject {
     @Published var message: String?
     @Published var consent = false
     @Published var patient = PatientDraft()
-    @Published private(set) var connection = ServerConnection.stored()
+    @Published private(set) var hasAPIKey = OpenAIKey.read() != nil
     @Published private(set) var pendingEntry: PatientEntry?
     let archive = PatientArchive.shared
 
-    func link(_ connection: ServerConnection) throws {
-        try connection.store()
-        self.connection = connection
+    func setAPIKey(_ key: String) throws {
+        try OpenAIKey.save(key)
+        hasAPIKey = true
+    }
+
+    func removeAPIKey() throws {
+        try OpenAIKey.remove()
+        hasAPIKey = false
     }
 
     func loadFile(_ url: URL) throws {
@@ -129,8 +132,9 @@ final class StudyModel: ObservableObject {
             message = "No se puede abrir el archivo local para guardar la ficha."
             return
         }
-        guard let connection else {
-            message = StudyError.endpoint.localizedDescription
+        guard let key = OpenAIKey.read() else {
+            hasAPIKey = false
+            message = "Agrega tu clave de OpenAI antes de analizar un ECG."
             return
         }
         busy = true
@@ -139,25 +143,12 @@ final class StudyModel: ObservableObject {
         isDemo = false
         defer { busy = false }
         do {
-            var request = URLRequest(url: connection.endpoint, timeoutInterval: 135)
-            request.httpMethod = "POST"
-            request.httpBody = upload.data
-            request.setValue(upload.mime, forHTTPHeaderField: "Content-Type")
-            request.setValue("yes", forHTTPHeaderField: "X-ECG-Consent")
-            request.setValue("Bearer " + connection.token, forHTTPHeaderField: "Authorization")
-            let config = URLSessionConfiguration.ephemeral
-            let session = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
-            defer { session.finishTasksAndInvalidate() }
-            let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse else { throw StudyError.response }
-            let payload = try? JSONDecoder().decode(Envelope.self, from: data)
-            if (200..<300).contains(http.statusCode), let reading = payload?.report {
-                pendingEntry = entry
-                savePendingEntry()
-                report = reading
-            } else {
-                message = payload?.error ?? StudyError.response.localizedDescription
-            }
+            let reading = try await OpenAIClient.analyze(upload, key: key)
+            pendingEntry = entry
+            savePendingEntry()
+            report = reading
+        } catch is URLError {
+            message = "No se pudo completar la conexión con OpenAI. Comprueba tu conexión e inténtalo de nuevo."
         } catch {
             message = error.localizedDescription
         }
@@ -172,17 +163,5 @@ final class StudyModel: ObservableObject {
         } catch {
             message = "El informe está listo. Reintenta guardar la ficha local."
         }
-    }
-}
-
-private struct Envelope: Decodable {
-    let report: Reading?
-    let error: String?
-}
-
-final class NoRedirect: NSObject, URLSessionTaskDelegate {
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(nil)
     }
 }

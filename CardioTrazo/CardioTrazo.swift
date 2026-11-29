@@ -205,7 +205,7 @@ private struct StudyView: View {
             }
             .buttonStyle(.plain)
             .disabled(model.busy || model.pendingEntry != nil || photo != nil)
-            if model.connection == nil {
+            if !model.hasAPIKey {
                 Button(action: configure) { Label("Configurar OpenAI", systemImage: "link") }
                     .buttonStyle(.bordered)
             }
@@ -224,7 +224,7 @@ private struct StudyView: View {
                     .disabled(model.busy || model.pendingEntry != nil)
                 Button("Analizar ECG") { Task { await model.analyze() } }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!model.consent || model.busy || model.pendingEntry != nil || model.connection == nil || photo != nil)
+                    .disabled(!model.consent || model.busy || model.pendingEntry != nil || !model.hasAPIKey || photo != nil)
             }
             Button("Ver ejemplo") { model.demo() }.buttonStyle(.bordered)
                 .disabled(model.busy || model.pendingEntry != nil)
