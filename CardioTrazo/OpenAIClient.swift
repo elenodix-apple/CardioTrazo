@@ -122,9 +122,18 @@ enum OpenAIClient {
 
         guard let envelope = try? JSONDecoder().decode(Envelope.self, from: data),
               envelope.status == "completed" else { throw Failure.incomplete }
-        let text = envelope.output?.filter { $0.type == "message" }.flatMap { $0.content ?? [] }
-            .filter { $0.type == "output_text" }.compactMap(\.text).joined(separator: "\n") ?? ""
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw Failure.incomplete }
+        let items: [Envelope.Item] = envelope.output ?? []
+        var fragments: [String] = []
+        for item in items where item.type == "message" {
+            let parts: [Envelope.Part] = item.content ?? []
+            for part in parts where part.type == "output_text" {
+                if let fragment = part.text { fragments.append(fragment) }
+            }
+        }
+        let text: String = fragments.joined(separator: "\n")
+        guard !text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines).isEmpty else {
+            throw Failure.incomplete
+        }
         return text
     }
 
