@@ -11,11 +11,13 @@ struct ECGChatMessage: Identifiable {
 struct ECGDiscussionView: View {
     let report: Reading
     let upload: StudyUpload
+    let saveNote: (ECGReviewNote) throws -> Void
 
     @State private var messages: [ECGChatMessage] = []
     @State private var draft = ""
     @State private var pendingQuestion: String?
     @State private var errorMessage: String?
+    @State private var savedNotes: Set<UUID> = []
     @State private var sendTask: Task<Void, Never>?
     @FocusState private var editing: Bool
 
@@ -31,8 +33,27 @@ struct ECGDiscussionView: View {
                 Text("Por ejemplo, ¿qué derivaciones respaldan el informe? ¿Qué intervalo debo revisar manualmente?")
                     .foregroundStyle(.secondary)
             }
+            if pendingQuestion == nil {
+                DisclosureGroup("Preguntas rápidas") {
+                    Button("¿Qué derivaciones respaldan este hallazgo?") { draft = "¿Qué derivaciones respaldan este hallazgo?" }
+                    Button("¿Qué debo medir manualmente?") { draft = "¿Qué debo medir manualmente?" }
+                    Button("¿Qué limita la lectura?") { draft = "¿Qué limita la lectura?" }
+                }
+                .buttonStyle(.bordered)
+            }
             ForEach(messages) { message in
                 bubble(message.text, role: message.role)
+                if message.role == .assistant {
+                    Button(savedNotes.contains(message.id) ? "Nota guardada" : "Guardar como nota") {
+                        do {
+                            try saveNote(ECGReviewNote(id: message.id, text: message.text, date: Date()))
+                            savedNotes.insert(message.id)
+                            errorMessage = nil
+                        } catch {
+                            errorMessage = "No se pudo guardar la nota. Comprueba que la evaluación esté guardada."
+                        }
+                    }.buttonStyle(.bordered).disabled(savedNotes.contains(message.id))
+                }
             }
             if let pendingQuestion {
                 bubble(pendingQuestion, role: .user)

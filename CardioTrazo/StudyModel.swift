@@ -46,6 +46,7 @@ struct Reading: Codable {
 final class StudyModel: ObservableObject {
     static let limit = 10 * 1024 * 1024
     @Published private(set) var upload: StudyUpload?
+    @Published var pendingPhoto: PendingECGPhoto?
     @Published private(set) var report: Reading?
     @Published private(set) var evaluationID: UUID?
     @Published private(set) var isDemo = false
@@ -66,6 +67,19 @@ final class StudyModel: ObservableObject {
         hasAPIKey = false
     }
 
+    func selectPatient(_ entry: PatientEntry) {
+        guard !busy, pendingEntry == nil else {
+            message = "Termina o guarda el análisis en curso antes de cambiar de paciente."
+            return
+        }
+        upload = nil
+        report = nil
+        evaluationID = nil
+        isDemo = false
+        patient = PatientDraft(patientID: entry.groupID, name: entry.name, age: String(entry.age), sex: entry.sex)
+        message = "Paciente seleccionado. Confirma la edad para la nueva evaluación."
+    }
+
     func loadFile(_ url: URL) throws {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -80,7 +94,7 @@ final class StudyModel: ObservableObject {
         if data.starts(with: Data("%PDF-".utf8)), let pdf = PDFDocument(data: data), !pdf.isLocked, pdf.pageCount > 0 {
             replace(with: StudyUpload(data: data, mime: "application/pdf", name: "Electrocardiograma.pdf"))
         } else if let image = UIImage(data: data) {
-            try loadImage(image)
+            pendingPhoto = PendingECGPhoto(image: image)
         } else {
             throw StudyError.invalid
         }

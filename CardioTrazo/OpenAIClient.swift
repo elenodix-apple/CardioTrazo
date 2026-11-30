@@ -15,6 +15,7 @@ enum OpenAIClient {
         No presupongas velocidad ni ganancia. No uses escalas ni morfologías reconstruidas.
         Si no es un ECG o no permite lectura, marca no_evaluable y abstente de inferir hallazgos.
         Para registros parciales, informa solo lo respaldado. Indica derivaciones y evidencia visual para cada hallazgo relevante.
+        En cada hallazgo relevante distingue las derivaciones con evidencia de las que conviene revisar manualmente y anota la medición a confirmar si aplica.
         Distingue datos impresos por el equipo de mediciones visuales. Si no puedes medir con fiabilidad, escribe “No evaluable”.
         En intervalos incluye PR, QRS, QT y QTc cuando proceda, con unidades, método y origen. No inventes cifras ni precisión.
         Revisa regularidad, relación P–QRS, ectopia, taqui/bradiarritmias, bloqueos AV, conducción intraventricular y preexcitación con evidencia visible.

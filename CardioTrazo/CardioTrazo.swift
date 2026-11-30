@@ -99,16 +99,28 @@ private struct MainNavigation: View {
     @Environment(\.horizontalSizeClass) private var size
     @State private var selection: SectionPage = .study
     @State private var camera = false
+    @State private var capturedPhoto: UIImage?
     @StateObject private var study = StudyModel()
     var body: some View {
-        navigation.fullScreenCover(isPresented: $camera) {
+        navigation.fullScreenCover(isPresented: $camera, onDismiss: {
+            if let capturedPhoto {
+                study.pendingPhoto = PendingECGPhoto(image: capturedPhoto)
+                self.capturedPhoto = nil
+            }
+        }) {
             ECGCamera { result in
                 camera = false
                 guard let result else { return }
-                do { try study.loadImage(result.get()) }
+                do { capturedPhoto = try result.get() }
                 catch { study.message = error.localizedDescription }
             }
             .ignoresSafeArea()
+        }
+        .sheet(item: $study.pendingPhoto) { photo in
+            ECGPhotoEditor(image: photo.image) { image in
+                do { try study.loadImage(image); study.pendingPhoto = nil }
+                catch { study.message = error.localizedDescription; study.pendingPhoto = nil }
+            }
         }
     }
 
@@ -147,7 +159,10 @@ private struct MainNavigation: View {
     @ViewBuilder private func page(_ page: SectionPage) -> some View {
         switch page {
         case .study: StudyView(model: study, configure: { selection = .about }, openCamera: { camera = true })
-        case .archive: ArchiveView(archive: study.archive)
+        case .archive: ArchiveView(archive: study.archive) { entry in
+            study.selectPatient(entry)
+            selection = .study
+        }
         case .library: LibraryView()
         case .about: ConnectionView(model: study)
         }
@@ -173,7 +188,8 @@ private struct StudyView: View {
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color.orange.opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
-                    let columns = geometry.size.width >= 690 ? [GridItem(.flexible()), GridItem(.flexible())] : [GridItem(.flexible())]
+                    let canSplit = geometry.size.width >= 690 && model.report == nil
+                    let columns = canSplit ? [GridItem(.flexible()), GridItem(.flexible())] : [GridItem(.flexible())]
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
                         upload
                         report
@@ -198,7 +214,7 @@ private struct StudyView: View {
                 guard let data = try await photo.loadTransferable(type: Data.self),
                       data.count <= StudyModel.limit, let image = UIImage(data: data) else { throw StudyError.invalid }
                 guard !Task.isCancelled else { return }
-                try model.loadImage(image)
+                model.pendingPhoto = PendingECGPhoto(image: image)
             } catch {
                 if !Task.isCancelled { model.message = error.localizedDescription }
             }
@@ -224,13 +240,7 @@ private struct StudyView: View {
             }
             if let study = model.upload {
                 Text(study.name).font(.subheadline.bold())
-                if study.mime == "application/pdf" {
-                    PDFPreview(data: study.data).frame(height: 245)
-                        .accessibilityLabel("Vista previa del PDF")
-                } else if let image = UIImage(data: study.data) {
-                    Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 245)
-                        .accessibilityLabel("Foto del electrocardiograma")
-                }
+                if model.report == nil || model.isDemo { ECGTraceView(document: study.data, mime: study.mime) }
                 patientFields.disabled(model.busy || model.pendingEntry != nil)
                 Text("Analizar ECG envía la foto o el PDF a OpenAI. Retira los datos identificables del archivo antes de enviarlo.")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -255,11 +265,16 @@ private struct StudyView: View {
     private var patientFields: some View {
         VStack(alignment: .leading, spacing: 9) {
             Text("Ficha del paciente").font(.headline)
+            if model.patient.patientID != nil {
+                Button("Usar otra ficha") { model.patient = PatientDraft() }
+                    .buttonStyle(.bordered)
+            }
             Text("Se guarda en este dispositivo al completar el análisis.")
                 .font(.footnote).foregroundStyle(.secondary)
             TextField("Nombre del paciente", text: $model.patient.name)
                 .textContentType(.name).textInputAutocapitalization(.words).textFieldStyle(.roundedBorder)
                 .focused($focusedField, equals: .name)
+                .disabled(model.patient.patientID != nil)
             TextField("Edad en años", text: $model.patient.age)
                 .keyboardType(.numberPad).textFieldStyle(.roundedBorder)
                 .focused($focusedField, equals: .age)
@@ -269,6 +284,7 @@ private struct StudyView: View {
                 }
             }
             .pickerStyle(.menu)
+            .disabled(model.patient.patientID != nil)
             TextField("Motivo de consulta", text: $model.patient.reason, axis: .vertical)
                 .lineLimit(2...4).textFieldStyle(.roundedBorder)
                 .focused($focusedField, equals: .reason)
@@ -306,18 +322,21 @@ private struct StudyView: View {
             if let report = model.report {
                 Text(model.isDemo ? "Caso ficticio" : "Lectura por IA · Requiere verificación profesional")
                     .font(.footnote).foregroundStyle(.secondary)
-                let rows = report.rows
-                ForEach(rows.indices, id: \.self) { index in
-                    let row = rows[index]
-                    Divider()
-                    Text(row.label).font(.subheadline.bold())
-                    Text(row.value).font(.subheadline).textSelection(.enabled)
-                }
+                ECGReviewView(document: model.isDemo ? nil : model.upload?.data,
+                              mime: model.isDemo ? nil : model.upload?.mime, report: report)
                 if !model.isDemo {
                     ShockRoomSupport(reading: report)
                     if let upload = model.upload, let evaluationID = model.evaluationID {
+                        if let entry = model.archive.entries.first(where: { $0.id == evaluationID }) {
+                            NavigationLink("Abrir evaluación y registrar revisión") {
+                                EvaluationView(entry: entry, archive: model.archive)
+                            }
+                            .buttonStyle(PearlButtonStyle())
+                        }
                         Divider()
-                        ECGDiscussionView(report: report, upload: upload).id(evaluationID)
+                        ECGDiscussionView(report: report, upload: upload) { note in
+                            try model.archive.addNote(note, to: evaluationID)
+                        }.id(evaluationID)
                     }
                 }
             } else {

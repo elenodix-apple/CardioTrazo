@@ -1,6 +1,6 @@
 # CardioTrazo para iPhone y iPad
 
-Versión 0.6.0 · Creado por Dr. Elenes.
+Versión 0.7.0 · Creado por Dr. Elenes.
 
 Prototipo educativo en SwiftUI para iOS/iPadOS 17 o posterior. Incluye la interfaz Clínica luminosa, la animación Pulso trazado, carga por Cámara, Fotos o Archivos, vista previa de imagen o PDF, informe estructurado y compendio con búsqueda. El ejemplo ficticio funciona sin conexión.
 
@@ -11,6 +11,18 @@ El teclado se cierra al pulsar Analizar ECG. La cámara de la app admite captura
 La pantalla de estudio usa el diseño Perla clínica. La tarjeta inferior ofrece 112 lecciones con enlaces a sus publicaciones originales. Se presentan en orden aleatorio, cambian cada cinco segundos mientras la pantalla está activa y se pueden pausar.
 
 Después del análisis aparece **Conversar sobre el ECG**, también disponible al abrir una evaluación guardada con su trazado. Cada pregunta envía a OpenAI el ECG, el informe y hasta los últimos 12 mensajes para conservar el contexto. La conversación permanece en memoria de la pantalla y los campos de la ficha quedan en el dispositivo.
+
+## Flujo de revisión
+
+1. Al cargar una foto, usa **Preparar foto** para girar, recortar y ampliar el trazado. Los avisos locales de baja resolución o poco detalle son orientativos. Revisa visualmente los reflejos y que estén completas las derivaciones y la calibración. Puedes repetir la captura o usar un PDF.
+2. Tras analizar, abre **Trazado** o **Informe** en iPhone. En ancho regular aparecen juntos. Puedes ampliar la imagen o PDF tanto en el estudio como en la evaluación archivada.
+3. Para agregar un ECG a la misma ficha, abre **Pacientes**, elige la persona y pulsa **Nueva evaluación para este paciente**. Las fichas anteriores mantienen su identidad original para evitar fusionar personas con el mismo nombre. Con dos o más evaluaciones que contengan ECG e informe, selecciona dos y abre **Comparar ECG**.
+4. En el chat, abre **Preguntas rápidas** y envía la que prefieras. Usa **Guardar como nota** en una respuesta para archivarla en esa evaluación, identificada como texto asistido por IA.
+5. En la evaluación guardada, abre **Revisión profesional** y registra quién revisó, el resultado y las correcciones u observaciones. **Exportar informe revisado (PDF)** genera un PDF con datos de la ficha, revisión profesional y lectura original de IA. El PDF contiene datos identificables.
+
+## Verificación clínica propuesta
+
+Para evaluar el desempeño hace falta un conjunto de ECG desidentificados y anotados por especialistas. Prueba cada caso con su PDF original y con fotos nítidas, borrosas, con reflejos y recortadas. Registra por separado la detección de entradas no evaluables, las discrepancias en intervalos, los falsos negativos en hallazgos relevantes y los casos que requieran repetir la toma. Conserva la versión de la app y el modelo por cada resultado. Todavía no se han medido sensibilidad ni especificidad.
 
 ## Compilación
 

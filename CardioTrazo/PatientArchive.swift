@@ -8,6 +8,7 @@ enum PatientSex: String, CaseIterable, Codable {
 }
 
 struct PatientDraft {
+    var patientID: UUID?
     var name = ""
     var age = ""
     var sex = PatientSex.unspecified
@@ -19,7 +20,9 @@ struct PatientDraft {
         guard !name.isEmpty, name.count <= 160, !reason.isEmpty, reason.count <= 500,
               let age = Int(age.trimmingCharacters(in: .whitespacesAndNewlines)),
               (18...130).contains(age) else { return nil }
-        return PatientEntry(id: UUID(), name: name, age: age, sex: sex, reason: reason, evaluatedAt: nil, mime: nil, report: nil)
+        let id = UUID()
+        return PatientEntry(id: id, name: name, age: age, sex: sex, reason: reason,
+                            evaluatedAt: nil, mime: nil, report: nil, patientID: patientID ?? id)
     }
 }
 
@@ -32,10 +35,15 @@ struct PatientEntry: Codable, Identifiable {
     let evaluatedAt: Date?
     let mime: String?
     let report: Reading?
+    var patientID: UUID? = nil
+    var review: ProfessionalECGReview? = nil
+    var notes: [ECGReviewNote]? = nil
+    var groupID: UUID { patientID ?? id }
+    var dateText: String { evaluatedAt?.formatted(date: .abbreviated, time: .shortened) ?? "Sin fecha registrada" }
 
     func evaluated(with report: Reading, mime: String) -> PatientEntry {
         PatientEntry(id: id, name: name, age: age, sex: sex, reason: reason,
-                     evaluatedAt: Date(), mime: mime, report: report)
+                     evaluatedAt: Date(), mime: mime, report: report, patientID: patientID)
     }
 }
 
@@ -81,6 +89,25 @@ final class PatientArchive: ObservableObject {
         return try Data(contentsOf: documentURL(entry))
     }
 
+    func addNote(_ note: ECGReviewNote, to id: UUID) throws {
+        try update(id) { entry in
+            var notes = entry.notes ?? []
+            if !notes.contains(where: { $0.id == note.id }) { notes.append(note) }
+            entry.notes = notes
+        }
+    }
+
+    func saveReview(_ review: ProfessionalECGReview, for id: UUID) throws {
+        try update(id) { $0.review = review }
+    }
+
+    private func update(_ id: UUID, changes: (inout PatientEntry) -> Void) throws {
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { throw CocoaError(.fileNoSuchFile) }
+        var updated = entries
+        changes(&updated[index])
+        try save(updated)
+    }
+
     func remove(_ entry: PatientEntry) throws {
         if entry.mime != nil {
             let url = try documentURL(entry)
@@ -123,8 +150,7 @@ final class PatientArchive: ObservableObject {
 
 struct ArchiveView: View {
     @ObservedObject var archive: PatientArchive
-    @State private var toDelete: PatientEntry?
-    @State private var message: String?
+    let newEvaluation: (PatientEntry) -> Void
     @State private var search = ""
     @State private var filterDate = false
     @State private var date = Date()
@@ -157,39 +183,30 @@ struct ArchiveView: View {
                 Toggle("Filtrar por fecha de evaluación", isOn: $filterDate)
                 if filterDate { DatePicker("Fecha", selection: $date, displayedComponents: .date) }
                 if matches.isEmpty { ContentUnavailableView.search(text: search) }
-                ForEach(matches) { entry in
+                let unique = matches.reduce(into: [PatientEntry]()) { result, entry in
+                    if !result.contains(where: { $0.groupID == entry.groupID }) { result.append(entry) }
+                }
+                ForEach(unique) { entry in
                     NavigationLink {
-                        EvaluationView(entry: entry, archive: archive)
+                        PatientHistoryView(archive: archive, groupID: entry.groupID, newEvaluation: newEvaluation)
                     } label: {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(entry.name).font(.headline)
-                            Text(entry.evaluatedAt?.formatted(date: .abbreviated, time: .shortened) ?? "Sin fecha registrada")
+                            Text(entry.dateText)
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
-                    .swipeActions {
-                        Button("Eliminar", role: .destructive) { toDelete = entry }
-                    }
                 }
             }
-            if let message { Text(message).foregroundStyle(.secondary) }
         }
         .searchable(text: $search, prompt: "Nombre o fecha")
         .task { archive.load() }
-        .confirmationDialog("¿Eliminar esta ficha del dispositivo?", isPresented: Binding(
-            get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }
-        ), titleVisibility: .visible, presenting: toDelete) { entry in
-            Button("Eliminar ficha", role: .destructive) {
-                do { try archive.remove(entry); message = nil }
-                catch { message = "No se pudo eliminar la ficha." }
-            }
-        }
     }
 }
 
-private struct EvaluationView: View {
+struct EvaluationView: View {
     let entry: PatientEntry
-    let archive: PatientArchive
+    @ObservedObject var archive: PatientArchive
     @State private var document: Data?
     @State private var documentError = false
 
@@ -202,30 +219,18 @@ private struct EvaluationView: View {
                 LabeledContent("Fecha", value: entry.evaluatedAt?.formatted(date: .abbreviated, time: .shortened) ?? "Sin fecha registrada")
                 LabeledContent("Motivo de consulta", value: entry.reason)
             }
-            Section("Electrocardiograma") {
-                if let document, entry.mime == "application/pdf" {
-                    PDFPreview(data: document).frame(height: 330)
-                } else if let document, let image = UIImage(data: document) {
-                    Image(uiImage: image).resizable().scaledToFit()
-                        .accessibilityLabel("Electrocardiograma guardado")
-                } else {
-                    Text(documentError ? "No se pudo abrir el ECG guardado." : "Sin trazado guardado.")
-                }
-            }
             if let report = entry.report {
                 Section("Lectura asistida por IA") {
-                    let rows = report.rows
-                    ForEach(rows.indices, id: \.self) { index in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(rows[index].label).font(.headline)
-                            Text(rows[index].value).textSelection(.enabled)
-                        }
-                    }
+                    ECGReviewView(document: document, mime: entry.mime, report: report)
+                    if documentError { Text("No se pudo abrir el ECG guardado.") }
                 }
+                ProfessionalReviewSection(entry: archive.entries.first { $0.id == entry.id } ?? entry, archive: archive)
                 ShockRoomSupport(reading: report)
                 if let document, let mime = entry.mime {
                     Section {
-                        ECGDiscussionView(report: report, upload: StudyUpload(data: document, mime: mime, name: "ECG"))
+                        ECGDiscussionView(report: report, upload: StudyUpload(data: document, mime: mime, name: "ECG")) { note in
+                            try archive.addNote(note, to: entry.id)
+                        }
                             .id(entry.id)
                     }
                 }
